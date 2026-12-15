@@ -30,6 +30,7 @@ public class ShooterSubsystem {
         gateServo = hwMap.get(ServoImplEx.class, "gateServo");
     }
     // Spin up the flywheel motor with a ms count timeout and blocking
+    // Blocking method
     public void spinUp(int timeoutMS){
         shooterMotor.setVelocity(MOTOR_VELOCITY, AngleUnit.DEGREES);
         for (ElapsedTime runtime = new ElapsedTime();

@@ -56,6 +56,9 @@ public class FF_VCentric_LinearOp extends OpMode {
     private boolean holdingPosition = false;
     private boolean previousA = false;
     private double holdX, holdY, holdHeading;
+    boolean aCooldown = false;
+
+
     @Override
     public void init() {
         //flowerSubsystem = new FlowerSubsystem(hardwareMap);
@@ -113,7 +116,6 @@ public class FF_VCentric_LinearOp extends OpMode {
          intake = new IntakeSubsystem(hardwareMap);
          //drive = new Drive(hardwareMap);
 
-         shooter.MOTOR_VELOCITY = 650;
         /*
           Weaver.setConfig(new PathConfig()
                 .intakeWidth(4)
@@ -189,6 +191,23 @@ public class FF_VCentric_LinearOp extends OpMode {
         } else {
             shooter.closeGate();
             shooter.spinDown();
+        }
+
+        if (gamepad1.a && !aCooldown){
+            intakePower = !intakePower;
+            aCooldown = true;
+        }
+        if (!gamepad1.a) {
+            aCooldown = false;
+        }
+
+        if (intakePower){
+            // blocking
+            intake.spinUp();
+        }
+        if (!intakePower){
+            // non-blocking
+            intake.spinDown();
         }
 
     }
