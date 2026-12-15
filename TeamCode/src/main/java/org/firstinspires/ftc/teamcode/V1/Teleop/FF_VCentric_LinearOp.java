@@ -180,50 +180,6 @@ public class FF_VCentric_LinearOp extends OpMode {
 
         telemetry.addData("Blue Alliance selected? ", isBlue);
 
-        boolean aPressed = gamepad1.a && !previousA;
-        previousA = gamepad1.a;
-        boolean manualInput = Math.hypot(gamepad1.left_stick_x, gamepad1.left_stick_y) > HOLD_STICK_CANCEL
-                || Math.abs(gamepad1.right_stick_x) > HOLD_STICK_CANCEL;
-        boolean trackingFault = otosStatus.errorLsm || otosStatus.errorPaa
-                || !Double.isFinite(pos.x) || !Double.isFinite(pos.y) || !Double.isFinite(pos.h);
-        if (aPressed) {
-            holdingPosition = !holdingPosition && !manualInput && !trackingFault;
-            if (holdingPosition) {
-                holdX = pos.x;
-                holdY = pos.y;
-                holdHeading = pos.h;
-            }
-        }
-        if (holdingPosition && trackingFault) {
-            holdingPosition = false;
-            drive(0, 0, 0);
-        } else if (holdingPosition && !manualInput) {
-            double dx = holdX - pos.x;
-            double dy = holdY - pos.y;
-            double heading = Math.toRadians(pos.h);
-            // OTOS field X is forward and Y is left at zero heading.
-            double forward = HOLD_LINEAR_KP * (dx * Math.cos(heading) + dy * Math.sin(heading));
-            double right = -HOLD_LINEAR_KP * (-dx * Math.sin(heading) + dy * Math.cos(heading));
-            double turn = -HOLD_HEADING_KP * AngleUnit.normalizeDegrees(holdHeading - pos.h);
-            double maxWheel = Math.max(Math.max(Math.abs(forward + right + turn),
-                    Math.abs(forward - right - turn)), Math.max(Math.abs(forward - right + turn),
-                    Math.abs(forward + right - turn)));
-            double scale = Math.max(1.0, maxWheel / HOLD_MAX_POWER);
-            drive(forward / scale, right / scale, turn / scale);
-        } else {
-            holdingPosition = false;
-            drive(-gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x);
-        }
-        telemetry.addData("Position hold", holdingPosition ? "ON" : "OFF");
-        if (holdingPosition) {
-            telemetry.addData("Hold error X / Y (in)", "%.2f / %.2f", holdX - pos.x, holdY - pos.y);
-            telemetry.addData("Hold heading error (deg)", "%.1f",
-                    AngleUnit.normalizeDegrees(holdHeading - pos.h));
-        }
-        if (trackingFault) telemetry.addLine("Position hold unavailable: OTOS tracking error");
-
-
-
         telemetry.update();
     }
 
