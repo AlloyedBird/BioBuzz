@@ -179,8 +179,18 @@ public class FF_VCentric_LinearOp extends OpMode {
         telemetry.addLine("idk I didnt do ts yet");
 
         telemetry.addData("Blue Alliance selected? ", isBlue);
-
         telemetry.update();
+
+        drive(-gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x);
+
+        if (gamepad1.right_trigger_pressed){
+            shooter.spinUp(2000);
+            shooter.openGate();
+        } else {
+            shooter.closeGate();
+            shooter.spinDown();
+        }
+
     }
 
 
