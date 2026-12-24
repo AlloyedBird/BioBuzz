@@ -1,0 +1,48 @@
+name: Build and Release APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to create tags and releases
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build debug APK
+        run: ./gradlew :TeamCode:assembleDebug
+
+      - name: Prepare release info
+        id: info
+        run: |
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          TAG="build-${{ github.run_number }}-${SHORT_SHA}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          mkdir -p release
+          cp TeamCode/build/outputs/apk/debug/*.apk "release/BioBuzz-${TAG}.apk"
+
+      # GitHub automatically attaches "Source code (zip)" and "(tar.gz)" to every release
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.info.outputs.tag }}
+          name: Build ${{ github.run_number }} (${{ github.ref_name }})
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: release/*.apk
