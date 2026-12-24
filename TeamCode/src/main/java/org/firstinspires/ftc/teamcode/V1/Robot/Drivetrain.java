@@ -1,13 +1,9 @@
 package org.firstinspires.ftc.teamcode.V1.Robot;
 
-import com.qualcomm.hardware.sparkfun.SparkFunOTOS;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
-
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -18,12 +14,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Drivetrain for FTC mecanum robots using a SparkFun OTOS.
+ * Drivetrain for FTC mecanum robots using the drive encoders and hub IMU.
  *
  * THREADING MODEL
  *  - TeleOp: everything runs on the calling (main) thread. No control thread.
  *  - Autonomous: call moveToPose(...) repeatedly from your OpMode loop. The first call starts a
- *    single 50 Hz control thread, which is then the ONLY thing that touches the OTOS and the
+ *    single 50 Hz control thread, which is then the ONLY thing that touches the sensors and the
  *    motors until stop() is called. The main thread just publishes targets (atomics) and reads
  *    pose snapshots (atomics).
  *  - ALWAYS call stop() in a finally block at the end of Auto.
@@ -36,16 +32,8 @@ public class Drivetrain {
     // 1. HARDWARE & CONSTANTS (TUNE THESE FOR YOUR ROBOT)
     // =========================================================================
     private final DcMotorEx frontLeft, frontRight, backLeft, backRight;
-    private final SparkFunOTOS otos;
-
-    // OTOS mounting offset from robot center (cm & degrees)
-    private static final double OTOS_OFFSET_X_CM = 0.0;       // + is forward of center
-    private static final double OTOS_OFFSET_Y_CM = 0.0;       // + is left of center
-    private static final double OTOS_OFFSET_H_DEGREES = 0.0;  // angular offset if mounted rotated
-
-    // OTOS scalar calibration
-    private static final double OTOS_LINEAR_SCALAR = 1.0;
-    private static final double OTOS_ANGULAR_SCALAR = 1.0;
+    private final MecanumOdometry odometry;  // Works in inches
+    private static final double CM_PER_INCH = 2.54;
 
     // Compensates for mecanum strafe slip in TeleOp field-centric driving
     private static final double LATERAL_MULTIPLIER = 1.15;
@@ -98,7 +86,7 @@ public class Drivetrain {
     }
 
     // Last known pose, survives between OpModes (Auto -> TeleOp) while the RC app stays alive.
-    // null means "no saved pose": the next Drivetrain zeroes the OTOS.
+    // null means "no saved pose": the next Drivetrain starts at zero.
     private static volatile Pose persistedPose = null;
 
     /** Call from Auto init if you want a fresh (0,0,0) start instead of restoring the last pose. */
@@ -153,12 +141,12 @@ public class Drivetrain {
             configureMotor(backLeft);
             configureMotor(backRight);
 
-            otos = hardwareMap.get(SparkFunOTOS.class, "otos");
-            configureOtos();
+            odometry = new MecanumOdometry(hardwareMap, frontLeft, frontRight, backLeft, backRight);
+            restorePose();
 
         } catch (Exception e) {
             throw new RuntimeException(
-                    "Drivetrain init failed: check motor/OTOS names in config. " + e.getMessage(), e);
+                    "Drivetrain init failed: check motor/IMU names in config. " + e.getMessage(), e);
         }
     }
 
@@ -167,25 +155,13 @@ public class Drivetrain {
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
     }
 
-    /** Keep the robot completely still during this (IMU calibration). */
-    private void configureOtos() {
-        otos.setLinearUnit(DistanceUnit.CM);
-        otos.setAngularUnit(AngleUnit.DEGREES);
-
-        otos.setOffset(new SparkFunOTOS.Pose2D(
-                OTOS_OFFSET_X_CM, OTOS_OFFSET_Y_CM, OTOS_OFFSET_H_DEGREES));
-        otos.setLinearScalar(OTOS_LINEAR_SCALAR);
-        otos.setAngularScalar(OTOS_ANGULAR_SCALAR);
-
-        otos.calibrateImu();
-
+    private void restorePose() {
         Pose saved = persistedPose;
         Pose start;
         if (saved == null) {
-            otos.resetTracking();
             start = new Pose(0, 0, 0);
         } else {
-            otos.setPosition(new SparkFunOTOS.Pose2D(saved.x, saved.y, saved.h));
+            setOdometryPose(saved);
             start = saved;
         }
         persistedPose = start;
@@ -248,7 +224,7 @@ public class Drivetrain {
     // =========================================================================
     // 4. TELEOP DRIVING (main thread; ignored while the control thread is running)
     // =========================================================================
-    /** Robot-centric drive. Does not touch the OTOS. */
+    /** Robot-centric drive. Does not read the sensors. */
     public void driveRobotCentric(double forward, double strafe, double turn) {
         if (running) return;
 
@@ -259,10 +235,10 @@ public class Drivetrain {
                 forward + strafe - turn);
     }
 
-    /** Field-centric drive. One OTOS read per call (pose only). */
+    /** Field-centric drive. One sensor read per call. */
     public void driveFieldCentric(double forward, double strafe, double turn) {
         if (running) return;
-        readOtosHardware(false);
+        readOdometry();
 
         double heading = Math.toRadians(latestPose.get().h);
         double cos = Math.cos(-heading);
@@ -309,7 +285,7 @@ public class Drivetrain {
         return arrivedTarget.get() == current;
     }
 
-    /** One 50 Hz tick. Sole reader/writer of the OTOS and motors while running. */
+    /** One 50 Hz tick. Sole reader/writer of the sensors and motors while running. */
     private void controlTick() {
         if (!running) return;
         final long now = System.nanoTime();
@@ -330,12 +306,12 @@ public class Drivetrain {
             // ---- apply queued odometry reset, THEN read, so we always read the new pose ----
             Pose resetReq = pendingOdometryReset.getAndSet(null);
             if (resetReq != null) {
-                otos.setPosition(new SparkFunOTOS.Pose2D(resetReq.x, resetReq.y, resetReq.h));
+                setOdometryPose(resetReq);
                 arrivedTarget.set(null);
                 isSettling = false;
                 seedDerivative = true;
             }
-            readOtosHardware(true);
+            readOdometry();
             Pose pose = latestPose.get();
 
             // ---- target ----
@@ -460,27 +436,24 @@ public class Drivetrain {
     // =========================================================================
     // 6. ODOMETRY
     // =========================================================================
-    /** Refreshes pose + velocity from the OTOS. No-op while the control thread owns the sensor. */
+    /** Refreshes pose + velocity. No-op while the control thread owns the sensors. */
     public void updateOdometry() {
         if (running) return;
-        readOtosHardware(true);
+        readOdometry();
     }
 
-    /**
-     * Reads the OTOS and publishes immutable snapshots.
-     * Velocity is a second I2C transaction; skip it where you don't need it.
-     * (If your SDK's SparkFunOTOS has getPosVelAcc(pos, vel, acc), use it here for one burst read.)
-     */
-    private void readOtosHardware(boolean includeVelocity) {
-        SparkFunOTOS.Pose2D p = otos.getPosition();
-        Pose pose = new Pose(p.x, p.y, p.h);
+    /** Reads the encoders and IMU and publishes immutable snapshots. */
+    private void readOdometry() {
+        MecanumOdometry.Pose p = odometry.update();
+        MecanumOdometry.Pose v = odometry.getVelocity();
+        Pose pose = new Pose(p.x * CM_PER_INCH, p.y * CM_PER_INCH, p.h);
         latestPose.set(pose);
         persistedPose = pose;
+        latestVelocity.set(new Pose(v.x * CM_PER_INCH, v.y * CM_PER_INCH, v.h));
+    }
 
-        if (includeVelocity) {
-            SparkFunOTOS.Pose2D v = otos.getVelocity();
-            latestVelocity.set(new Pose(v.x, v.y, v.h));
-        }
+    private void setOdometryPose(Pose p) {
+        odometry.setPose(p.x / CM_PER_INCH, p.y / CM_PER_INCH, p.h);
     }
 
     /**
@@ -493,7 +466,7 @@ public class Drivetrain {
         if (running) {
             pendingOdometryReset.set(p);
         } else {
-            otos.setPosition(new SparkFunOTOS.Pose2D(startX, startY, startHeadingDeg));
+            setOdometryPose(p);
             latestPose.set(p);
             latestVelocity.set(new Pose(0, 0, 0));
             persistedPose = p;

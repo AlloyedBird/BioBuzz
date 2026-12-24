@@ -11,7 +11,7 @@ public class AutoAim {
     // Shooter points 90° left of camera forward. Positive bearing = target is left of camera,
     // so the shooter is lined up when bearing == +90.
     private static final double SHOOTER_OFFSET_DEG = 0;
-    // Drive code: positive rotate = clockwise. OTOS heading: positive = counterclockwise.
+    // Drive code: positive rotate = clockwise. Robot heading: positive = counterclockwise.
     private static final double TURN_SIGN = -1.0;
     private static final double DEADBAND_DEG = 1.0;
 
@@ -31,7 +31,7 @@ public class AutoAim {
         AprilTagClusterDetection best = findBestCluster(alliance);
 
         if (best != null) {
-            // Convert the camera-relative bearing into a field heading using OTOS,
+            // Convert the camera-relative bearing into a field heading,
             // so we can keep aiming for a moment if the cluster drops out of view.
             double bearingError = best.ftcPose.bearing - SHOOTER_OFFSET_DEG;
             targetHeadingDeg = headingDeg + bearingError;

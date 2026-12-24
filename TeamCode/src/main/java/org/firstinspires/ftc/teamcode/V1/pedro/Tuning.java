@@ -2,13 +2,11 @@ package org.firstinspires.ftc.teamcode.V1.pedro;
 
 import com.pedropathing.algorithm.Foresight;
 import com.pedropathing.revhub.drivetrains.Mecanum;
-import com.pedropathing.revhub.localizers.OTOSLocalizer;
 import com.pedropathing.tuning.autotune.Procedure;
 import com.pedropathing.tuning.autotune.Tuner;
 
 import org.firstinspires.ftc.teamcode.V1.pedro.procedures.ForesightTuner;
 import org.firstinspires.ftc.teamcode.V1.pedro.procedures.MecanumTuner;
-import org.firstinspires.ftc.teamcode.V1.pedro.procedures.OTOSTuner;
 import org.firstinspires.ftc.teamcode.V1.pedro.procedures.Tests;
 
 public class Tuning {
@@ -18,16 +16,9 @@ public class Tuning {
     }
 
     @Tuner
-    public static Procedure otosTuner() {
-        return new OTOSTuner();
-    }
-
-    ;
-
-    @Tuner
     public static Procedure foresightTuner() {
         return new ForesightTuner(
-                hardwareMap -> new OTOSLocalizer(hardwareMap, Constants.localizerConfig),
+                MecanumLocalizer::new,
                 hardwareMap -> new Mecanum(hardwareMap, Constants.drivetrainConfig)
         );
     }
@@ -35,7 +26,7 @@ public class Tuning {
     @Tuner
     public static Procedure tests() {
         return new Tests(hardwareMap -> new Mecanum(hardwareMap, Constants.drivetrainConfig),
-                (hardwareMap -> new OTOSLocalizer(hardwareMap, Constants.localizerConfig)),
+                MecanumLocalizer::new,
                 () -> new Foresight(Constants.foresightConfig));
     }
 }

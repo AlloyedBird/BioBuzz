@@ -9,7 +9,7 @@ import org.firstinspires.ftc.teamcode.V1.Robot.Drive;
 public class BluePark extends LinearOpMode {
     @Override
     public void runOpMode() {
-        // Start in E1 facing E2; remain still while the OTOS calibrates.
+        // Start in E1 facing E2.
         Drive drive = new Drive(this);
 
         waitForStart();

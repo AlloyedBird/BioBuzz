@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode.V1.Teleop;
 
 import android.util.Size;
 
-import com.qualcomm.hardware.sparkfun.SparkFunOTOS;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -10,11 +9,10 @@ import com.qualcomm.robotcore.hardware.DcMotorImplEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.teamcode.V1.Annotations.DEV;
 import org.firstinspires.ftc.teamcode.V1.Robot.AutoAim;
 import org.firstinspires.ftc.teamcode.V1.Robot.IntakeSubsystem;
+import org.firstinspires.ftc.teamcode.V1.Robot.MecanumOdometry;
 import org.firstinspires.ftc.teamcode.V1.Robot.ShooterSubsystem;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase;
@@ -27,9 +25,8 @@ public class FF_VCentric_LinearOp extends OpMode {
     private DcMotor frontRight = null;
     private DcMotor backLeft = null;
     private DcMotor backRight = null;
-    private SparkFunOTOS otos;
-    SparkFunOTOS.Pose2D pos;
-    SparkFunOTOS.Status otosStatus;
+    private MecanumOdometry odometry;
+    MecanumOdometry.Pose pos;
     private AprilTagProcessor tagProcessor;
     private VisionPortal tagPortal;
 
@@ -73,25 +70,7 @@ public class FF_VCentric_LinearOp extends OpMode {
         backLeft.setDirection(DcMotorSimple.Direction.REVERSE);
 
 
-
-        otos = hardwareMap.get(SparkFunOTOS.class, "otos");
-        otos.begin();
-
-        if (!otos.begin()) {
-            telemetry.addLine("otos not started");
-        }
-
-        otos.setLinearUnit(DistanceUnit.INCH);
-        otos.setAngularUnit(AngleUnit.DEGREES);
-
-        // Match the calibrated mounting and scalars used by the autonomous localizer.
-        otos.setOffset(new SparkFunOTOS.Pose2D(1.0933463029035433, -6.397878091166339, -90));
-        otos.setLinearScalar(1.054666901);
-        otos.setAngularScalar(1.0256394205112143);
-
-        otos.calibrateImu();
-        otos.resetTracking();
-
+        odometry = new MecanumOdometry(hardwareMap, frontLeft, frontRight, backLeft, backRight);
 
         tagProcessor = new AprilTagProcessor.Builder()
                 .setDrawAxes(true)
@@ -152,8 +131,7 @@ public class FF_VCentric_LinearOp extends OpMode {
 
         rotate = gamepad1.right_stick_x;
 
-        otosStatus = otos.getStatus();
-        pos = otos.getPosition();
+        pos = odometry.update();
         robotYaw = pos.h;
 
         telemetry.addLine("Drivetrain Data ↓");
@@ -163,19 +141,10 @@ public class FF_VCentric_LinearOp extends OpMode {
         telemetry.addData("Right Back Pos: ", backRight.getCurrentPosition());
         telemetry.addData("Is robot oriented? ", drivetrainModeFieldCentric);
 
-        telemetry.addLine("Sparkfun OTOS Data ↓");
-        telemetry.addData("Otos Depth Warning: ", otosStatus.warnOpticalTracking);
-        telemetry.addData("Otos Tilt Warning", otosStatus.warnTiltAngle);
-        telemetry.addData("Otos Laser error: ", otosStatus.errorLsm);
-        telemetry.addData("Otos Tracking Loss Error: ", otosStatus.errorPaa);
-        telemetry.addData("Otos Linear Scalar: ", otos.getLinearScalar());
-        telemetry.addData("Otos Angular Scalar: ", otos.getAngularScalar());
-
         telemetry.addLine("Pose Data ↓");
-        telemetry.addData("Otos X Pos: ", pos.x);
-        telemetry.addData("Otos Y Pos: ", pos.y);
-        telemetry.addData("Otos θ", pos.h);
-        telemetry.addData("Otos Velocity", otos.getVelocity());
+        telemetry.addData("X Pos (in): ", pos.x);
+        telemetry.addData("Y Pos (in): ", pos.y);
+        telemetry.addData("θ (deg)", pos.h);
 
         telemetry.addLine("Vision Data ↓");
         telemetry.addLine("idk I didnt do ts yet");
